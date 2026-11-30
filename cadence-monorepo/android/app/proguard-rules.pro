@@ -1,0 +1,3 @@
+-keepattributes *Annotation*
+-keep class androidx.room.** { *; }
+-keep class dev.cadence.app.data.** { *; }

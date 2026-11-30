@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Minimal bootstrap wrapper: downloads the pinned Gradle distribution on first use.
+# It intentionally avoids committing the generated wrapper JAR binary.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+VERSION="8.9"
+CACHE_ROOT="${GRADLE_USER_HOME:-$HOME/.gradle}/cadence-wrapper"
+GRADLE_HOME="$CACHE_ROOT/gradle-$VERSION"
+if [[ ! -x "$GRADLE_HOME/bin/gradle" ]]; then
+  mkdir -p "$CACHE_ROOT"
+  ARCHIVE="$CACHE_ROOT/gradle-$VERSION-bin.zip"
+  if [[ ! -f "$ARCHIVE" ]]; then
+    echo "Downloading Gradle $VERSION (first run only)..."
+    curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-$VERSION-bin.zip" --output "$ARCHIVE"
+  fi
+  unzip -q -o "$ARCHIVE" -d "$CACHE_ROOT"
+fi
+exec "$GRADLE_HOME/bin/gradle" -p "$ROOT" "$@"

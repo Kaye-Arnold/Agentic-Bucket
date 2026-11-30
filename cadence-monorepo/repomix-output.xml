@@ -1,0 +1,2450 @@
+This file is a merged representation of a subset of the codebase, containing files not matching ignore patterns, combined into a single document by Repomix.
+The content has been processed where empty lines have been removed.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching these patterns are excluded: **/node_modules/**, **/dist/**, **/build/**, **/.next/**, **/coverage/**, **/*.test.*, **/*.spec.*, package-lock.json, yarn.lock, pnpm-lock.yaml
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Empty lines have been removed from all files
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+.github/
+  workflows/
+    release-apk.yml
+android/
+  app/
+    src/
+      main/
+        java/
+          dev/
+            cadence/
+              app/
+                data/
+                  AppDatabase.kt
+                  TaskConverters.kt
+                  TaskDao.kt
+                  TaskEntity.kt
+                  TaskRepository.kt
+                domain/
+                  BriefingGenerator.kt
+                  TaskStateMachine.kt
+                receiver/
+                  AlarmBootReceiver.kt
+                  AlarmReceiver.kt
+                service/
+                  DeviceSettingsHelper.kt
+                  NotificationHelper.kt
+                  SpeechService.kt
+                  TaskScheduler.kt
+                  TtsService.kt
+                ui/
+                  theme/
+                    Color.kt
+                    Theme.kt
+                  DashboardScreen.kt
+                  MainViewModel.kt
+                  OnboardingScreen.kt
+                  WrapUpScreen.kt
+                MainActivity.kt
+        res/
+          values/
+            styles.xml
+          xml/
+            data_extraction_rules.xml
+        AndroidManifest.xml
+      test/
+        java/
+          dev/
+            cadence/
+              app/
+                domain/
+                  BriefingGeneratorTest.kt
+                  TaskStateMachineTest.kt
+    build.gradle.kts
+    proguard-rules.pro
+  gradle/
+    wrapper/
+      gradle-wrapper.properties
+  build.gradle.kts
+  gradle.properties
+  gradlew
+  gradlew.bat
+  settings.gradle.kts
+docs/
+  DESIGN_AND_ARCHITECTURE.md
+  DEVICE_VALIDATION.md
+web/
+  app/
+    globals.css
+    layout.tsx
+    page.tsx
+  components/
+    CoreLoop.tsx
+    ReleaseDownload.tsx
+  eslint.config.mjs
+  next-env.d.ts
+  next.config.ts
+  package.json
+  README.md
+  tsconfig.json
+.gitignore
+README.md
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path=".github/workflows/release-apk.yml">
+name: Android CI and APK release
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: cadence-android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-and-test:
+    name: Test, lint, and package Android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android 35 platform and build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - name: Configure optional release signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE_BASE64" && -n "$KEYSTORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/android/app/release-keystore.jks"
+            echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/android/app/release-keystore.jks" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Release signing configured."
+          else
+            echo "Release signing secrets incomplete; release APK will use the standard debug keystore."
+          fi
+      - name: Run unit tests, lint, and release build
+        working-directory: android
+        run: ./gradlew testDebugUnitTest lintDebug assembleRelease --stacktrace
+      - name: Rename APK for distribution
+        run: cp android/app/build/outputs/apk/release/app-release.apk cadence-android-latest.apk
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cadence-android-apk
+          path: cadence-android-latest.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish GitHub Release for semantic version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: cadence-android-latest.apk
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/data/AppDatabase.kt">
+package dev.cadence.app.data
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+@Database(entities = [TaskEntity::class], version = 1, exportSchema = false)
+@TypeConverters(TaskConverters::class)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun taskDao(): TaskDao
+    companion object {
+        @Volatile private var INSTANCE: AppDatabase? = null
+        fun getInstance(context: Context): AppDatabase = INSTANCE ?: synchronized(this) {
+            INSTANCE ?: Room.databaseBuilder(
+                context.applicationContext,
+                AppDatabase::class.java,
+                "cadence.db"
+            ).build().also { INSTANCE = it }
+        }
+    }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/data/TaskConverters.kt">
+package dev.cadence.app.data
+import androidx.room.TypeConverter
+class TaskConverters {
+    @TypeConverter fun fromStatus(value: TaskStatus): String = value.name
+    @TypeConverter fun toStatus(value: String): TaskStatus = TaskStatus.valueOf(value)
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/data/TaskDao.kt">
+package dev.cadence.app.data
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+@Dao
+interface TaskDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(task: TaskEntity)
+    @Query("SELECT * FROM tasks WHERE (scheduledTime >= :startMillis AND scheduledTime < :endMillis) OR (scheduledTime < :startMillis AND status IN ('PENDING','IN_PROGRESS','SNOOZED','RESCHEDULED')) ORDER BY scheduledTime ASC")
+    fun observeForDay(startMillis: Long, endMillis: Long): Flow<List<TaskEntity>>
+    @Query("SELECT * FROM tasks ORDER BY scheduledTime ASC")
+    fun observeAll(): Flow<List<TaskEntity>>
+    @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): TaskEntity?
+    @Query("SELECT * FROM tasks WHERE status IN ('PENDING','SNOOZED','RESCHEDULED')")
+    suspend fun getAlarmEligibleTasks(): List<TaskEntity>
+    /** Compare-and-set prevents stale UI actions from bypassing the domain state machine. */
+    @Query("UPDATE tasks SET status = :nextStatus, scheduledTime = :nextScheduledTime WHERE id = :id AND status = :expectedStatus")
+    suspend fun transitionIfCurrent(
+        id: String,
+        expectedStatus: TaskStatus,
+        nextStatus: TaskStatus,
+        nextScheduledTime: Long
+    ): Int
+    @Query("DELETE FROM tasks WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/data/TaskEntity.kt">
+package dev.cadence.app.data
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import java.util.UUID
+@Entity(tableName = "tasks")
+data class TaskEntity(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    /** Absolute epoch milliseconds; the UI renders it in the device's current zone. */
+    val scheduledTime: Long,
+    val status: TaskStatus = TaskStatus.PENDING,
+    val category: String = "Personal",
+    val createdAt: Long = System.currentTimeMillis()
+)
+enum class TaskStatus {
+    PENDING, IN_PROGRESS, COMPLETED, SNOOZED, RESCHEDULED, SKIPPED
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/data/TaskRepository.kt">
+package dev.cadence.app.data
+import android.content.Context
+import dev.cadence.app.domain.TaskStateMachine
+import dev.cadence.app.service.TaskScheduler
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+class TaskRepository(context: Context, private val dao: TaskDao) {
+    private val scheduler = TaskScheduler(context.applicationContext)
+    fun observeToday(): Flow<List<TaskEntity>> = flow {
+        // Resolve the current day at collection time, not repository construction time.
+        // A resumed screen after midnight or a timezone change therefore binds fresh bounds.
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        emitAll(dao.observeForDay(start, end))
+    }
+    suspend fun add(title: String, scheduledTime: Long = System.currentTimeMillis() + 60 * 60_000L) {
+        val clean = title.trim().take(120)
+        require(clean.isNotEmpty()) { "Task title cannot be empty." }
+        val task = TaskEntity(title = clean, scheduledTime = scheduledTime)
+        dao.insert(task)
+        scheduler.schedule(task)
+    }
+    suspend fun transition(id: String, target: TaskStatus, customTime: Long? = null): Boolean {
+        val current = dao.getById(id) ?: return false
+        if (!TaskStateMachine.canTransition(current.status, target)) return false
+        val nextTime = when (target) {
+            TaskStatus.SNOOZED -> System.currentTimeMillis() + 10 * 60_000L
+            TaskStatus.RESCHEDULED -> customTime ?: return false
+            else -> current.scheduledTime
+        }
+        val changed = dao.transitionIfCurrent(id, current.status, target, nextTime) == 1
+        if (changed) {
+            val updated = current.copy(status = target, scheduledTime = nextTime)
+            if (target in setOf(TaskStatus.COMPLETED, TaskStatus.SKIPPED, TaskStatus.IN_PROGRESS)) {
+                scheduler.cancel(id)
+            } else {
+                scheduler.schedule(updated)
+            }
+        }
+        return changed
+    }
+    /** One tap from COMPLETED or SKIPPED reopens the item for tomorrow at its prior local clock time. */
+    suspend fun reopenForTomorrow(id: String): Boolean {
+        val current = dao.getById(id) ?: return false
+        if (!TaskStateMachine.canTransition(current.status, TaskStatus.PENDING)) return false
+        val zone = ZoneId.systemDefault()
+        val previousTime = Instant.ofEpochMilli(current.scheduledTime).atZone(zone).toLocalTime()
+        val tomorrow = LocalDate.now(zone).plusDays(1)
+        val next = tomorrow.atTime(previousTime).atZone(zone).toInstant().toEpochMilli()
+        val changed = dao.transitionIfCurrent(id, current.status, TaskStatus.PENDING, next) == 1
+        if (changed) scheduler.schedule(current.copy(status = TaskStatus.PENDING, scheduledTime = next))
+        return changed
+    }
+    suspend fun rescheduleOneHour(id: String): Boolean = transition(
+        id,
+        TaskStatus.RESCHEDULED,
+        System.currentTimeMillis() + 60 * 60_000L
+    )
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/domain/BriefingGenerator.kt">
+package dev.cadence.app.domain
+import dev.cadence.app.data.TaskEntity
+import dev.cadence.app.data.TaskStatus
+/** Deterministic, local-only copy. No network, model, random seed, or account dependency. */
+object BriefingGenerator {
+    fun morning(tasks: List<TaskEntity>): String {
+        val open = tasks.count { it.status !in setOf(TaskStatus.COMPLETED, TaskStatus.SKIPPED) }
+        val first = tasks.firstOrNull { it.status !in setOf(TaskStatus.COMPLETED, TaskStatus.SKIPPED) }
+        return when {
+            tasks.isEmpty() -> "A clear page. Add one meaningful task and give it a time."
+            open == 0 -> "You have cleared today's list. Choose one thing worth protecting next."
+            first != null -> "$open active ${if (open == 1) "task" else "tasks"}. Begin with ${first.title}. One action at a time."
+            else -> "Start small. Your next action is already on the list."
+        }
+    }
+    fun evening(tasks: List<TaskEntity>): String {
+        val completed = tasks.count { it.status == TaskStatus.COMPLETED }
+        val skipped = tasks.count { it.status == TaskStatus.SKIPPED }
+        val stillOpen = tasks.size - completed - skipped
+        val base = when {
+            tasks.isEmpty() -> "No tasks were scheduled today. Tomorrow is another chance to plan deliberately."
+            completed == tasks.size -> "Every scheduled task is marked complete. Take a moment to recognise that effort."
+            completed > 0 -> "$completed ${if (completed == 1) "task" else "tasks"} completed. Progress counts, even when the list is not finished."
+            else -> "Today did not go to plan. That is information, not a verdict."
+        }
+        return "$base $skipped skipped · $stillOpen still open. Review, adjust, and begin again."
+    }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/domain/TaskStateMachine.kt">
+package dev.cadence.app.domain
+import dev.cadence.app.data.TaskStatus
+/** Single source of truth for allowed task transitions. */
+object TaskStateMachine {
+    private val transitions = mapOf(
+        TaskStatus.PENDING to setOf(TaskStatus.IN_PROGRESS, TaskStatus.SKIPPED, TaskStatus.RESCHEDULED),
+        TaskStatus.IN_PROGRESS to setOf(TaskStatus.COMPLETED, TaskStatus.SNOOZED, TaskStatus.SKIPPED),
+        TaskStatus.COMPLETED to setOf(TaskStatus.PENDING),
+        TaskStatus.SKIPPED to setOf(TaskStatus.PENDING),
+        // Recovery edges keep the two timed holding states actionable after their reminder fires.
+        TaskStatus.SNOOZED to setOf(TaskStatus.IN_PROGRESS, TaskStatus.SKIPPED),
+        TaskStatus.RESCHEDULED to setOf(TaskStatus.IN_PROGRESS, TaskStatus.SKIPPED)
+    )
+    fun canTransition(from: TaskStatus, to: TaskStatus): Boolean = to in transitions[from].orEmpty()
+    fun allowedFrom(status: TaskStatus): Set<TaskStatus> = transitions[status].orEmpty()
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/receiver/AlarmBootReceiver.kt">
+package dev.cadence.app.receiver
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import dev.cadence.app.data.AppDatabase
+import dev.cadence.app.service.TaskScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+/** Re-registers local alarms after reboot, clock/zone changes, and exact-alarm permission grants. */
+class AlarmBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val accepted = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
+        )
+        if (intent.action !in accepted) return
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val db = AppDatabase.getInstance(context)
+                val scheduler = TaskScheduler(context.applicationContext)
+                db.taskDao().getAlarmEligibleTasks().forEach(scheduler::schedule)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/receiver/AlarmReceiver.kt">
+package dev.cadence.app.receiver
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import dev.cadence.app.data.AppDatabase
+import dev.cadence.app.service.NotificationHelper
+import dev.cadence.app.service.TaskScheduler
+import dev.cadence.app.service.TtsService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+class AlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != TaskScheduler.ACTION_TASK_REMINDER) return
+        val taskId = intent.getStringExtra(TaskScheduler.EXTRA_TASK_ID) ?: return
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val task = AppDatabase.getInstance(context).taskDao().getById(taskId) ?: return@launch
+                withContext(Dispatchers.Main) {
+                    // TTS coordinates its own asynchronous lifetime and posts a notification on failure.
+                    TtsService(context.applicationContext).announceOrNotify(task)
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/service/DeviceSettingsHelper.kt">
+package dev.cadence.app.service
+import android.app.Activity
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+/** Intents for user-controlled Android settings. These never attempt to bypass OS restrictions. */
+object DeviceSettingsHelper {
+    fun canScheduleExactAlarms(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+    fun openExactAlarmSettings(activity: Activity): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+            data = Uri.fromParts("package", activity.packageName, null)
+        }
+        return openSafely(activity, intent)
+    }
+    fun openBatteryOptimizationSettings(activity: Activity): Boolean =
+        openSafely(activity, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    fun openDoNotDisturbAccessSettings(activity: Activity): Boolean =
+        openSafely(activity, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+    private fun openSafely(activity: Activity, intent: Intent): Boolean =
+        runCatching { activity.startActivity(intent) }.isSuccess
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/service/NotificationHelper.kt">
+package dev.cadence.app.service
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import dev.cadence.app.data.TaskEntity
+object NotificationHelper {
+    const val CHANNEL_ID = "cadence_execution_prompts"
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val existing = manager.getNotificationChannel(CHANNEL_ID)
+            if (existing == null) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    "Execution prompts",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Time-based prompts for tasks you chose to schedule."
+                    enableVibration(true)
+                    setSound(null, null)
+                    setShowBadge(true)
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+    }
+    @SuppressLint("MissingPermission")
+    fun postTaskPrompt(context: Context, task: TaskEntity) {
+        ensureChannel(context)
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Time for your next step")
+            .setContentText(task.title)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(task.title))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(false)
+            .build()
+        NotificationManagerCompat.from(context).notify(task.id.hashCode(), notification)
+    }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/service/SpeechService.kt">
+package dev.cadence.app.service
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+/** On-device only speech. Missing model/provider, errors, and timeout return null for manual entry. */
+class SpeechService(private val context: Context) {
+    suspend fun listenForCommand(): String? = withTimeoutOrNull(TIMEOUT_MS) {
+        if (!SpeechRecognizer.isRecognitionAvailable(context) ||
+            !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        ) return@withTimeoutOrNull null
+        suspendCancellableCoroutine { continuation ->
+            val recognizer = try {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            } catch (_: Exception) {
+                continuation.resume(null)
+                return@suspendCancellableCoroutine
+            }
+            val finished = AtomicBoolean(false)
+            fun finish(value: String?) {
+                if (finished.compareAndSet(false, true)) {
+                    runCatching { recognizer.cancel() }
+                    recognizer.destroy()
+                    if (continuation.isActive) continuation.resume(value)
+                }
+            }
+            continuation.invokeOnCancellation {
+                if (finished.compareAndSet(false, true)) {
+                    runCatching { recognizer.cancel() }
+                    recognizer.destroy()
+                }
+            }
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) = Unit
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+                override fun onError(error: Int) = finish(null)
+                override fun onResults(results: Bundle?) {
+                    finish(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
+                }
+                override fun onPartialResults(partialResults: Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            try {
+                recognizer.startListening(intent)
+            } catch (_: Exception) {
+                finish(null)
+            }
+        }
+    }
+    companion object { const val TIMEOUT_MS = 4_000L }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/service/TaskScheduler.kt">
+package dev.cadence.app.service
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import dev.cadence.app.data.TaskEntity
+import dev.cadence.app.data.TaskStatus
+import dev.cadence.app.receiver.AlarmReceiver
+/** Uses exact alarms only when the user has granted special access; otherwise schedules inexactly. */
+class TaskScheduler(private val context: Context) {
+    enum class Precision { EXACT, INEXACT_FALLBACK }
+    fun schedule(task: TaskEntity): Precision? {
+        if (task.status !in setOf(TaskStatus.PENDING, TaskStatus.SNOOZED, TaskStatus.RESCHEDULED)) {
+            cancel(task.id)
+            return null
+        }
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return null
+        val pendingIntent = pendingIntent(task.id)
+        val triggerAt = maxOf(task.scheduledTime, System.currentTimeMillis() + 1_000L)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                Precision.EXACT
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+                Precision.INEXACT_FALLBACK
+            }
+        } catch (_: SecurityException) {
+            // Permission can be revoked between canScheduleExactAlarms() and the exact call.
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            Precision.INEXACT_FALLBACK
+        }
+    }
+    fun cancel(taskId: String) {
+        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        manager.cancel(pendingIntent(taskId))
+    }
+    private fun pendingIntent(taskId: String): PendingIntent {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            action = ACTION_TASK_REMINDER
+            data = Uri.parse("cadence://reminder/$taskId")
+            putExtra(EXTRA_TASK_ID, taskId)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+    companion object {
+        const val ACTION_TASK_REMINDER = "dev.cadence.app.action.TASK_REMINDER"
+        const val EXTRA_TASK_ID = "extra_task_id"
+    }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/service/TtsService.kt">
+package dev.cadence.app.service
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.app.NotificationManager
+import dev.cadence.app.data.TaskEntity
+import java.util.Locale
+/** A short-lived TTS coordinator. It never requests DND access or forces audio through silence. */
+class TtsService(private val context: Context) : TextToSpeech.OnInitListener {
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+    private var engine: TextToSpeech? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private var pendingTask: TaskEntity? = null
+    fun announceOrNotify(task: TaskEntity) {
+        pendingTask = task
+        if (prefs.getBoolean(KEY_SPOKEN_REMINDERS, true) && shouldSpeak()) {
+            engine = TextToSpeech(context.applicationContext, this)
+        } else {
+            NotificationHelper.postTaskPrompt(context, task)
+        }
+    }
+    override fun onInit(status: Int) {
+        val task = pendingTask ?: run { release(); return }
+        val tts = engine
+        if (status != TextToSpeech.SUCCESS || tts == null) {
+            fallback(task)
+            return
+        }
+        // Explicitly select a voice marked as local; do not let the engine silently use a network voice.
+        val offlineVoice = tts.voices?.firstOrNull {
+            it.locale.language == Locale.getDefault().language && !it.isNetworkConnectionRequired
+        }
+        if (offlineVoice == null) {
+            fallback(task)
+            return
+        }
+        tts.voice = offlineVoice
+        val languageResult = tts.setLanguage(offlineVoice.locale)
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA || languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+            fallback(task)
+            return
+        }
+        if (!requestFocus()) {
+            fallback(task)
+            return
+        }
+        tts.setSpeechRate(0.96f)
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+            override fun onDone(utteranceId: String?) = release()
+            @Deprecated("Deprecated in Android API")
+            override fun onError(utteranceId: String?) = fallback(task)
+            override fun onError(utteranceId: String?, errorCode: Int) = fallback(task)
+        })
+        val result = tts.speak("It is time for ${task.title}", TextToSpeech.QUEUE_FLUSH, null, task.id)
+        if (result == TextToSpeech.ERROR) fallback(task)
+    }
+    private fun shouldSpeak(): Boolean {
+        val manager = audioManager ?: return false
+        if (manager.ringerMode != AudioManager.RINGER_MODE_NORMAL) return false
+        if (manager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) return false
+        val notificationManager = context.getSystemService(NotificationManager::class.java)
+        // Without policy access DND state is unknown, so prefer the silent notification fallback.
+        if (!notificationManager.isNotificationPolicyAccessGranted) return false
+        if (notificationManager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return false
+        return true
+    }
+    private fun requestFocus(): Boolean {
+        val manager = audioManager ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setOnAudioFocusChangeListener { }
+                .build()
+            focusRequest = request
+            return manager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+        @Suppress("DEPRECATION")
+        return manager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+    private fun fallback(task: TaskEntity) {
+        NotificationHelper.postTaskPrompt(context, task)
+        release()
+    }
+    private fun release() {
+        val manager = audioManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) focusRequest?.let { manager?.abandonAudioFocusRequest(it) }
+        else {
+            @Suppress("DEPRECATION")
+            manager?.abandonAudioFocus(null)
+        }
+        focusRequest = null
+        engine?.stop()
+        engine?.shutdown()
+        engine = null
+    }
+    companion object {
+        const val PREFS = "cadence_settings"
+        const val KEY_SPOKEN_REMINDERS = "spoken_reminders_enabled"
+    }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/ui/theme/Color.kt">
+package dev.cadence.app.ui.theme
+import androidx.compose.ui.graphics.Color
+val CadencePrimary = Color(0xFF465D91)
+val CadenceOnPrimary = Color(0xFFFFFFFF)
+val CadencePrimaryContainer = Color(0xFFD9E2FF)
+val CadenceOnPrimaryContainer = Color(0xFF001944)
+val CadenceSecondary = Color(0xFF586071)
+val CadenceSecondaryContainer = Color(0xFFDCE2F3)
+val CadenceTertiary = Color(0xFF705A78)
+val CadenceTertiaryContainer = Color(0xFFFAD8FF)
+val CadenceSurface = Color(0xFFF8F9FF)
+val CadenceSurfaceVariant = Color(0xFFE1E2EC)
+val CadenceOnSurface = Color(0xFF191B22)
+val CadenceOnSurfaceVariant = Color(0xFF444650)
+val CadenceOutline = Color(0xFF747783)
+val CadenceDarkPrimary = Color(0xFFB1C5FF)
+val CadenceDarkPrimaryContainer = Color(0xFF2E456F)
+val CadenceDarkSurface = Color(0xFF111318)
+val CadenceDarkSurfaceVariant = Color(0xFF434650)
+val CadenceDarkOnSurface = Color(0xFFE2E2EB)
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/ui/theme/Theme.kt">
+package dev.cadence.app.ui.theme
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+private val LightColors = lightColorScheme(
+    primary = CadencePrimary,
+    onPrimary = CadenceOnPrimary,
+    primaryContainer = CadencePrimaryContainer,
+    onPrimaryContainer = CadenceOnPrimaryContainer,
+    secondary = CadenceSecondary,
+    secondaryContainer = CadenceSecondaryContainer,
+    tertiary = CadenceTertiary,
+    tertiaryContainer = CadenceTertiaryContainer,
+    surface = CadenceSurface,
+    surfaceVariant = CadenceSurfaceVariant,
+    onSurface = CadenceOnSurface,
+    onSurfaceVariant = CadenceOnSurfaceVariant,
+    outline = CadenceOutline
+)
+private val DarkColors = darkColorScheme(
+    primary = CadenceDarkPrimary,
+    primaryContainer = CadenceDarkPrimaryContainer,
+    surface = CadenceDarkSurface,
+    surfaceVariant = CadenceDarkSurfaceVariant,
+    onSurface = CadenceDarkOnSurface
+)
+// Display typography uses a heavy, condensed system fallback to remain fully offline on Android.
+private val CadenceTypography = Typography(
+    displayLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Black, fontSize = 54.sp, lineHeight = 58.sp, letterSpacing = 0.5.sp),
+    headlineLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = 0.2.sp),
+    headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 32.sp),
+    titleLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 26.sp),
+    bodyLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 14.sp, lineHeight = 20.sp),
+    labelLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 20.sp)
+)
+@Composable
+fun CadenceTheme(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    val colors = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && dark -> dynamicDarkColorScheme(context)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(context)
+        dark -> DarkColors
+        else -> LightColors
+    }
+    MaterialTheme(colorScheme = colors, typography = CadenceTypography, content = content)
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/ui/DashboardScreen.kt">
+package dev.cadence.app.ui
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.cadence.app.data.TaskEntity
+import dev.cadence.app.data.TaskStatus
+import dev.cadence.app.domain.BriefingGenerator
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+@Composable
+fun DashboardScreen(
+    tasks: List<TaskEntity>,
+    speechText: String,
+    onSpeechTextConsumed: () -> Unit,
+    onVoice: () -> Unit,
+    onAddTask: (String) -> Unit,
+    onTransition: (String, TaskStatus) -> Unit,
+    onReschedule: (String) -> Unit,
+    onRescheduleTenMinutes: (String) -> Unit,
+    onReopen: (String) -> Unit,
+    onSetup: () -> Unit,
+    onWrapUp: () -> Unit
+) {
+    var draft by rememberSaveable { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(speechText) {
+        if (speechText.isNotBlank()) {
+            draft = speechText
+            onSpeechTextConsumed()
+        }
+    }
+    val active = tasks.count { it.status !in setOf(TaskStatus.COMPLETED, TaskStatus.SKIPPED) }
+    val done = tasks.count { it.status == TaskStatus.COMPLETED }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("CADENCE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text("Make today count.", style = MaterialTheme.typography.headlineLarge)
+                Text(DateTimeFormatter.ofPattern("EEEE, d MMMM").format(Instant.now().atZone(ZoneId.systemDefault())), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("$done / ${tasks.size}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("completed", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(28.dp)) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("YOUR NEXT MOVE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(
+                    tasks.firstOrNull { it.status !in setOf(TaskStatus.COMPLETED, TaskStatus.SKIPPED) }?.title ?: "Choose one meaningful thing.",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text("$active active ${if (active == 1) "task" else "tasks"} · progress without punishment", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(BriefingGenerator.morning(tasks), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Add a task", style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.take(120) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("What needs your attention?") },
+                placeholder = { Text("e.g. Review lecture notes") }
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { if (draft.isNotBlank()) { onAddTask(draft); draft = "" } }, enabled = draft.isNotBlank()) { Text("Add · +1 hour") }
+                OutlinedButton(onClick = onVoice) { Text("● Speak") }
+            }
+            Text("Voice uses the on-device recognizer when available. Text entry is always available.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        tasks.firstOrNull { it.status in setOf(TaskStatus.PENDING, TaskStatus.IN_PROGRESS) }?.let { task ->
+            CheckInCard(
+                task = task,
+                onReady = { onTransition(task.id, if (task.status == TaskStatus.PENDING) TaskStatus.IN_PROGRESS else TaskStatus.COMPLETED) },
+                onPause = { if (task.status == TaskStatus.PENDING) onRescheduleTenMinutes(task.id) else onTransition(task.id, TaskStatus.SNOOZED) },
+                onSkip = { onTransition(task.id, TaskStatus.SKIPPED) }
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Today's rhythm", style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onWrapUp) { Text("Wrap up") }
+        }
+        if (tasks.isEmpty()) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(20.dp)) {
+                Text("Nothing scheduled yet. Add one task above; it stays on this device.", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            tasks.forEach { task ->
+                TaskCard(task, onTransition, onReschedule, onReopen)
+            }
+        }
+        TextButton(onClick = onSetup, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Reminder & device setup") }
+        Spacer(Modifier.height(18.dp))
+    }
+}
+@Composable
+private fun CheckInCard(task: TaskEntity, onReady: () -> Unit, onPause: () -> Unit, onSkip: () -> Unit) {
+    Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (task.status == TaskStatus.PENDING) "QUICK CHECK-IN" else "HOW IS IT GOING?", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
+            Text(if (task.status == TaskStatus.PENDING) "Ready to begin ${task.title}?" else "Are you ready to close ${task.title}?", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onReady) { Text(if (task.status == TaskStatus.PENDING) "I'm ready" else "It's done") }
+                FilledTonalButton(onClick = onPause) { Text(if (task.status == TaskStatus.PENDING) "Need 10m" else "Pause 10m") }
+                TextButton(onClick = onSkip) { Text("Skip") }
+            }
+        }
+    }
+}
+@Composable
+private fun TaskCard(
+    task: TaskEntity,
+    onTransition: (String, TaskStatus) -> Unit,
+    onReschedule: (String) -> Unit,
+    onReopen: (String) -> Unit
+) {
+    val time = DateTimeFormatter.ofPattern("h:mm a").format(Instant.ofEpochMilli(task.scheduledTime).atZone(ZoneId.systemDefault()))
+    Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(task.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("$time · ${task.category}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(task.status.name.replace('_', ' '), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                when (task.status) {
+                    TaskStatus.PENDING -> {
+                        Button(onClick = { onTransition(task.id, TaskStatus.IN_PROGRESS) }) { Text("Start") }
+                        FilledTonalButton(onClick = { onReschedule(task.id) }) { Text("+1 hour") }
+                        TextButton(onClick = { onTransition(task.id, TaskStatus.SKIPPED) }) { Text("Skip") }
+                    }
+                    TaskStatus.IN_PROGRESS -> {
+                        Button(onClick = { onTransition(task.id, TaskStatus.COMPLETED) }) { Text("Done") }
+                        FilledTonalButton(onClick = { onTransition(task.id, TaskStatus.SNOOZED) }) { Text("Snooze 10m") }
+                        TextButton(onClick = { onTransition(task.id, TaskStatus.SKIPPED) }) { Text("Skip") }
+                    }
+                    TaskStatus.SNOOZED, TaskStatus.RESCHEDULED -> {
+                        Button(onClick = { onTransition(task.id, TaskStatus.IN_PROGRESS) }) { Text("Start") }
+                        TextButton(onClick = { onTransition(task.id, TaskStatus.SKIPPED) }) { Text("Skip") }
+                    }
+                    TaskStatus.COMPLETED, TaskStatus.SKIPPED -> {
+                        OutlinedButton(onClick = { onReopen(task.id) }) { Text("Reopen tomorrow") }
+                    }
+                }
+            }
+        }
+    }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/ui/MainViewModel.kt">
+package dev.cadence.app.ui
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.cadence.app.data.AppDatabase
+import dev.cadence.app.data.TaskRepository
+import dev.cadence.app.data.TaskStatus
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val prefs = application.getSharedPreferences("cadence_settings", 0)
+    private val repository = TaskRepository(application, AppDatabase.getInstance(application).taskDao())
+    val tasks = repository.observeToday().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val spokenRemindersEnabled: Boolean
+        get() = prefs.getBoolean("spoken_reminders_enabled", true)
+    fun setSpokenRemindersEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("spoken_reminders_enabled", enabled).apply()
+    }
+    fun addTask(title: String) = viewModelScope.launch { runCatching { repository.add(title) } }
+    fun transition(id: String, status: TaskStatus) = viewModelScope.launch { repository.transition(id, status) }
+    fun rescheduleOneHour(id: String) = viewModelScope.launch { repository.rescheduleOneHour(id) }
+    fun rescheduleTenMinutes(id: String) = viewModelScope.launch { repository.transition(id, TaskStatus.RESCHEDULED, System.currentTimeMillis() + 10 * 60_000L) }
+    fun reopenTomorrow(id: String) = viewModelScope.launch { repository.reopenForTomorrow(id) }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/ui/OnboardingScreen.kt">
+package dev.cadence.app.ui
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+@Composable
+fun OnboardingScreen(
+    onNotifications: () -> Unit,
+    onExactAlarms: () -> Unit,
+    onBatterySettings: () -> Unit,
+    onDndSettings: () -> Unit,
+    spokenRemindersEnabled: Boolean,
+    onSpokenRemindersChanged: (Boolean) -> Unit,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Set up reliable prompts", style = MaterialTheme.typography.headlineLarge)
+        Text("Cadence stores your tasks on this phone. Android and HiOS still control when background reminders can appear.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SetupCard("1 · Notifications", "Allow Cadence notifications. Without this, silent fallback prompts cannot appear.", "Allow notifications", onNotifications)
+        SetupCard("2 · Alarms & reminders", "Grant exact-alarm access for the closest available timing. If denied, Cadence uses an inexact idle-compatible alarm; delivery may be delayed.", "Open alarm access", onExactAlarms)
+        SetupCard("3 · Battery & HiOS", "On TECNO/HiOS, review battery optimization, Auto-start and DuraSpeed/background restrictions. Labels vary by HiOS build; do not force-stop Cadence.", "Battery settings", onBatterySettings)
+        SetupCard("4 · Do Not Disturb (optional)", "Allow Notification Policy Access so Cadence can read whether DND is active. Cadence never changes your DND policy. Without this access, spoken reminders stay off and the silent notification fallback is used.", "Open DND access", onDndSettings)
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Spoken reminders", style = MaterialTheme.typography.titleMedium)
+                Text("Turn this off to use notifications only.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = spokenRemindersEnabled, onCheckedChange = onSpokenRemindersChanged)
+        }
+        Text("Voice is optional. Cadence only starts recognition after you press Speak and uses the on-device recognizer when the device reports it is available. Otherwise, type instead.", style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = onBack) { Text("Back to today") }
+    }
+}
+@Composable
+private fun SetupCard(title: String, body: String, action: String, onClick: () -> Unit) {
+    Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = onClick) { Text(action) }
+        }
+    }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/ui/WrapUpScreen.kt">
+package dev.cadence.app.ui
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.cadence.app.data.TaskEntity
+import dev.cadence.app.domain.BriefingGenerator
+@Composable
+fun WrapUpScreen(tasks: List<TaskEntity>, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text("Close the loop.", style = MaterialTheme.typography.headlineLarge)
+        Text(BriefingGenerator.evening(tasks), style = MaterialTheme.typography.bodyLarge)
+        Text("A useful review", style = MaterialTheme.typography.titleLarge)
+        Text("What moved forward? What got in the way? What is the smallest next step?", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = onBack) { Text("Back to today") }
+    }
+}
+</file>
+
+<file path="android/app/src/main/java/dev/cadence/app/MainActivity.kt">
+package dev.cadence.app
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.rememberCoroutineScope
+import dev.cadence.app.service.SpeechService
+import dev.cadence.app.service.DeviceSettingsHelper
+import dev.cadence.app.ui.DashboardScreen
+import dev.cadence.app.ui.MainViewModel
+import dev.cadence.app.ui.OnboardingScreen
+import dev.cadence.app.ui.WrapUpScreen
+import dev.cadence.app.ui.theme.CadenceTheme
+import kotlinx.coroutines.launch
+class MainActivity : ComponentActivity() {
+    private val viewModel: MainViewModel by viewModels()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            CadenceTheme {
+                val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+                var page by rememberSaveable { mutableStateOf("dashboard") }
+                var speechText by remember { mutableStateOf("") }
+                var spokenEnabled by remember { mutableStateOf(viewModel.spokenRemindersEnabled) }
+                val scope = rememberCoroutineScope()
+                val speechService = remember { SpeechService(applicationContext) }
+                val runSpeech: () -> Unit = {
+                    scope.launch {
+                        speechText = speechService.listenForCommand().orEmpty()
+                    }
+                }
+                val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                    if (granted) runSpeech()
+                }
+                val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+                fun askForNotifications() {
+                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                            this@MainActivity, Manifest.permission.POST_NOTIFICATIONS
+                        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Scaffold { insets ->
+                        Box(Modifier.padding(insets)) {
+                        when (page) {
+                            "setup" -> OnboardingScreen(
+                                onNotifications = ::askForNotifications,
+                                onExactAlarms = { DeviceSettingsHelper.openExactAlarmSettings(this@MainActivity) },
+                                onBatterySettings = { DeviceSettingsHelper.openBatteryOptimizationSettings(this@MainActivity) },
+                                onDndSettings = { DeviceSettingsHelper.openDoNotDisturbAccessSettings(this@MainActivity) },
+                                spokenRemindersEnabled = spokenEnabled,
+                                onSpokenRemindersChanged = {
+                                    spokenEnabled = it
+                                    viewModel.setSpokenRemindersEnabled(it)
+                                },
+                                onBack = { page = "dashboard" }
+                            )
+                            "wrap" -> WrapUpScreen(tasks = tasks, onBack = { page = "dashboard" })
+                            else -> DashboardScreen(
+                                tasks = tasks,
+                                speechText = speechText,
+                                onSpeechTextConsumed = { speechText = "" },
+                                onVoice = {
+                                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                        runSpeech()
+                                    } else {
+                                        micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                },
+                                onAddTask = { title -> viewModel.addTask(title) },
+                                onTransition = { id, status -> viewModel.transition(id, status) },
+                                onReschedule = { id -> viewModel.rescheduleOneHour(id) },
+                                onRescheduleTenMinutes = { id -> viewModel.rescheduleTenMinutes(id) },
+                                onReopen = { id -> viewModel.reopenTomorrow(id) },
+                                onSetup = { page = "setup" },
+                                onWrapUp = { page = "wrap" }
+                            )
+                        }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+</file>
+
+<file path="android/app/src/main/res/values/styles.xml">
+<resources>
+    <style name="Theme.Cadence" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#F8F9FF</item>
+        <item name="android:statusBarColor">#F8F9FF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">#465D91</item>
+    </style>
+</resources>
+</file>
+
+<file path="android/app/src/main/res/xml/data_extraction_rules.xml">
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="file" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="file" path="." />
+    </device-transfer>
+</data-extraction-rules>
+</file>
+
+<file path="android/app/src/main/AndroidManifest.xml">
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <application android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules"
+        android:label="Cadence" android:supportsRtl="true"
+        android:theme="@style/Theme.Cadence" android:usesCleartextTraffic="false">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".receiver.AlarmReceiver" android:enabled="true" android:exported="false" />
+        <receiver android:name=".receiver.AlarmBootReceiver" android:enabled="true" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIME_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
+</file>
+
+<file path="android/app/src/test/java/dev/cadence/app/domain/BriefingGeneratorTest.kt">
+package dev.cadence.app.domain
+import dev.cadence.app.data.TaskEntity
+import dev.cadence.app.data.TaskStatus
+import org.junit.Assert.assertTrue
+import org.junit.Test
+class BriefingGeneratorTest {
+    @Test fun morningBriefingIsStableAndLocal() {
+        val text = BriefingGenerator.morning(listOf(TaskEntity(title = "Read notes", scheduledTime = 10L)))
+        assertTrue(text.contains("Read notes"))
+        assertTrue(text.contains("1 active task"))
+    }
+    @Test fun wrapUpCountsStatuses() {
+        val text = BriefingGenerator.evening(
+            listOf(
+                TaskEntity(title = "A", scheduledTime = 1L, status = TaskStatus.COMPLETED),
+                TaskEntity(title = "B", scheduledTime = 2L, status = TaskStatus.SKIPPED),
+                TaskEntity(title = "C", scheduledTime = 3L, status = TaskStatus.PENDING)
+            )
+        )
+        assertTrue(text.contains("1 task completed"))
+        assertTrue(text.contains("1 skipped"))
+        assertTrue(text.contains("1 still open"))
+    }
+}
+</file>
+
+<file path="android/app/src/test/java/dev/cadence/app/domain/TaskStateMachineTest.kt">
+package dev.cadence.app.domain
+import dev.cadence.app.data.TaskStatus
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+class TaskStateMachineTest {
+    @Test fun pendingTransitionsAreConstrained() {
+        assertTrue(TaskStateMachine.canTransition(TaskStatus.PENDING, TaskStatus.IN_PROGRESS))
+        assertTrue(TaskStateMachine.canTransition(TaskStatus.PENDING, TaskStatus.SKIPPED))
+        assertTrue(TaskStateMachine.canTransition(TaskStatus.PENDING, TaskStatus.RESCHEDULED))
+        assertFalse(TaskStateMachine.canTransition(TaskStatus.PENDING, TaskStatus.COMPLETED))
+        assertFalse(TaskStateMachine.canTransition(TaskStatus.PENDING, TaskStatus.SNOOZED))
+    }
+    @Test fun inProgressTransitionsAreConstrained() {
+        assertTrue(TaskStateMachine.canTransition(TaskStatus.IN_PROGRESS, TaskStatus.COMPLETED))
+        assertTrue(TaskStateMachine.canTransition(TaskStatus.IN_PROGRESS, TaskStatus.SNOOZED))
+        assertTrue(TaskStateMachine.canTransition(TaskStatus.IN_PROGRESS, TaskStatus.SKIPPED))
+        assertFalse(TaskStateMachine.canTransition(TaskStatus.IN_PROGRESS, TaskStatus.RESCHEDULED))
+    }
+    @Test fun completedAndSkippedCanBeReopenedButNotSnoozed() {
+        listOf(TaskStatus.COMPLETED, TaskStatus.SKIPPED).forEach { terminal ->
+            assertTrue(TaskStateMachine.canTransition(terminal, TaskStatus.PENDING))
+            assertFalse(TaskStateMachine.canTransition(terminal, TaskStatus.IN_PROGRESS))
+        }
+    }
+    @Test fun timedHoldingStatesHaveExplicitRecoveryEdges() {
+        listOf(TaskStatus.SNOOZED, TaskStatus.RESCHEDULED).forEach { holding ->
+            assertTrue(TaskStateMachine.canTransition(holding, TaskStatus.IN_PROGRESS))
+            assertTrue(TaskStateMachine.canTransition(holding, TaskStatus.SKIPPED))
+            assertFalse(TaskStateMachine.canTransition(holding, TaskStatus.COMPLETED))
+        }
+    }
+}
+</file>
+
+<file path="android/app/build.gradle.kts">
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
+}
+
+val keystorePath = System.getenv("KEYSTORE_PATH")
+val keystorePassword = System.getenv("KEYSTORE_PASSWORD")
+val keyAliasValue = System.getenv("KEY_ALIAS")
+val keyPasswordValue = System.getenv("KEY_PASSWORD")
+val hasReleaseSigning = !keystorePath.isNullOrBlank() &&
+    !keystorePassword.isNullOrBlank() && !keyAliasValue.isNullOrBlank() &&
+    !keyPasswordValue.isNullOrBlank() && file(keystorePath).exists()
+
+android {
+    namespace = "dev.cadence.app"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "dev.cadence.app"
+        minSdk = 31
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables { useSupportLibrary = true }
+    }
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true; buildConfig = true }
+    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+}
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.activity:activity-compose:1.10.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
+    testImplementation("junit:junit:4.13.2")
+}
+</file>
+
+<file path="android/app/proguard-rules.pro">
+-keepattributes *Annotation*
+-keep class androidx.room.** { *; }
+-keep class dev.cadence.app.data.** { *; }
+</file>
+
+<file path="android/gradle/wrapper/gradle-wrapper.properties">
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.9-bin.zip
+networkTimeout=10000
+validateDistributionUrl=true
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+</file>
+
+<file path="android/build.gradle.kts">
+plugins {
+    id("com.android.application") version "8.7.3" apply false
+    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
+    id("com.google.devtools.ksp") version "2.0.21-1.0.28" apply false
+}
+</file>
+
+<file path="android/gradle.properties">
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+org.gradle.parallel=true
+org.gradle.caching=true
+android.useAndroidX=true
+kotlin.code.style=official
+org.gradle.configuration-cache=true
+</file>
+
+<file path="android/gradlew">
+#!/usr/bin/env bash
+# Minimal bootstrap wrapper: downloads the pinned Gradle distribution on first use.
+# It intentionally avoids committing the generated wrapper JAR binary.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+VERSION="8.9"
+CACHE_ROOT="${GRADLE_USER_HOME:-$HOME/.gradle}/cadence-wrapper"
+GRADLE_HOME="$CACHE_ROOT/gradle-$VERSION"
+if [[ ! -x "$GRADLE_HOME/bin/gradle" ]]; then
+  mkdir -p "$CACHE_ROOT"
+  ARCHIVE="$CACHE_ROOT/gradle-$VERSION-bin.zip"
+  if [[ ! -f "$ARCHIVE" ]]; then
+    echo "Downloading Gradle $VERSION (first run only)..."
+    curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-$VERSION-bin.zip" --output "$ARCHIVE"
+  fi
+  unzip -q -o "$ARCHIVE" -d "$CACHE_ROOT"
+fi
+exec "$GRADLE_HOME/bin/gradle" -p "$ROOT" "$@"
+</file>
+
+<file path="android/gradlew.bat">
+@echo off
+setlocal
+set VERSION=8.9
+if "%GRADLE_USER_HOME%"=="" set GRADLE_USER_HOME=%USERPROFILE%\.gradle
+set CACHE_ROOT=%GRADLE_USER_HOME%\cadence-wrapper
+set GRADLE_HOME=%CACHE_ROOT%\gradle-%VERSION%
+set ARCHIVE=%CACHE_ROOT%\gradle-%VERSION%-bin.zip
+if not exist "%GRADLE_HOME%\bin\gradle.bat" (
+  if not exist "%CACHE_ROOT%" mkdir "%CACHE_ROOT%"
+  if not exist "%ARCHIVE%" (
+    echo Downloading Gradle %VERSION% (first run only)...
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri 'https://services.gradle.org/distributions/gradle-%VERSION%-bin.zip' -OutFile '%ARCHIVE%'"
+  )
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath '%ARCHIVE%' -DestinationPath '%CACHE_ROOT%' -Force"
+)
+call "%GRADLE_HOME%\bin\gradle.bat" -p "%~dp0" %*
+exit /b %ERRORLEVEL%
+</file>
+
+<file path="android/settings.gradle.kts">
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = "Cadence"
+include(":app")
+</file>
+
+<file path="docs/DESIGN_AND_ARCHITECTURE.md">
+# Cadence architecture and design notes
+
+## Material 3 design decisions
+
+The UI uses Material 3 semantic roles instead of scattered one-off colors. The light palette is based on a blue primary (`#465D91`), pale primary container (`#D9E2FF`), neutral cool surfaces (`#F5F6FC` / `#E8EAF3`), and a restrained tertiary accent (`#705A78`). Android uses dynamic Material You color schemes on Android 12+ and a semantic fallback palette otherwise. The UI relies on large type for the main action, short labels, clear status text, and a compact number of surface containers.
+
+The marketing site uses the same semantic palette and Bebas Neue display / DM Sans body typography through Next.js font self-hosting. Android uses the device's local bold sans-serif family for display typography rather than downloading a font at runtime; this preserves the app's offline-first behavior and avoids bundling an unlicensed font file. Primary task controls are grouped close to the bottom of the interaction card for thumb reach. Spacing follows an 8-point rhythm with 4-point subdivisions. Motion is limited to small hover/focus transitions on the website and respects reduced-motion preferences.
+
+## Offline boundary
+
+- No `INTERNET` permission is present in the Android manifest.
+- Android Auto Backup and device-transfer extraction are disabled for app data, so Room tasks/preferences are not copied through the OS backup system.
+- Room is the source of truth for task state.
+- Briefing generation is deterministic Kotlin code with no network/model calls.
+- Exact and inexact reminders use `AlarmManager` and local broadcast receivers.
+- Speech uses `SpeechRecognizer.createOnDeviceSpeechRecognizer`; if an on-device provider is unavailable or returns an error, the four-second coroutine completes with `null` so the visible text field remains usable.
+- TTS selects a `Voice` where `isNetworkConnectionRequired == false`; no local voice, unsupported locale, focus denial, DND/silent state, or opt-out routes to the notification path.
+- GitHub Releases API access exists only on the website; it is unrelated to the Android app's core loop.
+
+## Task model
+
+`TaskEntity.scheduledTime` stores an absolute epoch-millisecond instant; the UI renders that instant in the device's current time zone. Timezone and clock broadcasts re-register alarms using that stored instant. This means a timezone change does not reinterpret the task as a new wall-clock time; it preserves the chosen instant. The DAO's `transitionIfCurrent` is atomic with respect to the prior state and ensures UI race conditions cannot skip a state-machine check.
+
+Timed states are holding states. Once their reminder appears, the user can start or skip. `SNOOZED` is only entered from `IN_PROGRESS` and is assigned `now + 10 minutes`. `RESCHEDULED` is only entered from `PENDING` and uses an explicit replacement time. Completed/skipped tasks can be reopened to pending tomorrow with the same local clock time.
+
+## Alarm delivery guarantees
+
+Exact scheduling is conditional on user-granted `SCHEDULE_EXACT_ALARM` access. The Android system may revoke that access, and the exact call is guarded by both a permission check and `SecurityException` fallback. The fallback uses `setAndAllowWhileIdle`, which is inexact and may be delayed by the OS. Notification delivery is separately contingent on notification permission and user channel settings. No code can promise delivery after force-stop, user-disabled notifications, all OEM background restrictions, or device shutdown before the reboot receiver is processed.
+
+## Audio policy
+
+The app offers optional Notification Policy Access so it can inspect DND without changing it. Without that access, or whenever the interruption filter is not `ALL`, ringer mode is not normal, media volume is zero, or audio focus is denied, TTS is suppressed. TTS also requires an offline voice. The fallback is a high-importance but silent `cadence_execution_prompts` notification with vibration enabled; Android/HiOS may still suppress or delay it based on user settings.
+</file>
+
+<file path="docs/DEVICE_VALIDATION.md">
+# TECNO POP 7 / BF6 validation gate
+
+**Target:** TECNO POP 7, model BF6, Android 12, HiOS V11.0.0, 2 GB physical RAM.
+
+This document is a test protocol, not a claim that the tests have already passed. Run it on the exact device and firmware used for acceptance. Do not count emulator results as hardware evidence.
+
+## Seven-day dogfooding gate
+
+Run the complete daily loop for seven consecutive calendar days with mobile data and Wi-Fi disabled for the whole test window:
+
+1. Create at least one scheduled task each morning and verify the task appears in Room-backed UI after force-closing and reopening the app.
+2. Receive the local reminder at its scheduled time; record exact/inexact mode and observed delay.
+3. Use at least one voice interaction when an offline recognizer is available; confirm the manual input field is available immediately when offline speech is unavailable or fails.
+4. Exercise `Start`, `Done`, `Snooze +10m`, `Skip`, one-hour reschedule, and `Reopen tomorrow` at least once over the seven days.
+5. Complete the evening wrap-up and verify counts match the current task states.
+6. Reboot at least once, change the device clock, and change timezone (record before/after local time) to verify active alarms re-register.
+7. Test notification denial, exact-alarm denial, DND, silent mode, and offline speech failure using the fallback matrix below.
+
+### Acceptance criteria
+
+- **Seven consecutive days** of the full daily loop on the target BF6.
+- **Zero missed critical reminders** while app notifications are enabled, required permissions are granted, the phone is powered on, and the device is not force-stopped.
+- No crash, task loss, illegal state transition, duplicate task alarm, or corrupted task state across reboot/time-change cases.
+- Every permission-denial path degrades honestly and remains usable.
+- `dumpsys meminfo dev.cadence.app` PSS stays under 90 MB during ordinary dashboard/task/reminder use.
+- Cold-start time stays below 1.2 seconds over at least ten measured launches after one warm-up launch. Use the same measurement method for all runs.
+
+The last two resource thresholds are acceptance targets, not guarantees. Record the measurement tool, Android build number, sample count, minimum, median, maximum, and PSS sample conditions.
+
+## Fallback verification log
+
+Record one row per test run. Attach screenshots or screen recordings where possible, plus `adb logcat` snippets and a timestamp. Redact personal task content before sharing evidence.
+
+| Case | Setup | Expected behavior | Evidence to record | Result |
+|---|---|---|---|---|
+| Notifications denied | Deny Android notification permission / disable Cadence channel | TTS may still speak only when enabled and permitted; no notification is falsely reported as delivered. UI setup link remains available. | Permission state, channel state, alarm timestamp, observed audio | Pending |
+| Exact alarm denied | Revoke “Alarms & reminders” special access | `canScheduleExactAlarms()` is false; `setAndAllowWhileIdle()` is used. UI does not promise exact-second delivery. | Settings screenshot, logcat, scheduler precision, delay | Pending |
+| Exact alarm granted | Grant special access and schedule a near-future task | Exact scheduling path is selected and task prompt appears. | Settings screenshot, scheduled time, received time | Pending |
+| Offline speech unavailable | Disable data/Wi-Fi and ensure no offline speech model/provider is available | `SpeechService` returns `null` no later than four seconds; manual input remains visible/usable. | Network toggles, UI recording, recognition result/time | Pending |
+| Offline speech failure | Start recognition, then trigger cancellation/error | No blocking spinner; user can type and save a task. | Error code, elapsed time, UI recording | Pending |
+| TTS opt-out | Turn off Spoken reminders | No spoken reminder; notification path is attempted. | Toggle state, notification state | Pending |
+| DND / silent | Enable DND, then silent/vibrate mode | TTS is suppressed when detectable; notification obeys channel/DND policy. Cadence does not force audio. | DND/ringer settings, audio observation, notification state | Pending |
+| Reboot | Schedule active pending/snoozed/rescheduled task, restart phone | Receiver reads Room and re-registers eligible alarms after boot. | Reboot time, logcat, alarm arrival | Pending |
+| Clock/timezone | Change clock and timezone | Receiver re-registers alarms using persisted epoch time. | Before/after device zone, alarm schedule, observed delivery | Pending |
+| HiOS background controls | Compare default settings with battery/Auto-start exemptions | Record whether HiOS delays or blocks reminders; document exact UI labels for V11.0.0. | Settings screenshots, timestamps | Pending |
+
+## Suggested measurement commands
+
+With USB debugging enabled:
+
+```bash
+adb shell dumpsys meminfo dev.cadence.app
+adb shell am force-stop dev.cadence.app
+adb shell am start -W -n dev.cadence.app/.MainActivity
+adb logcat -d -s ActivityTaskManager AlarmManager Cadence
+```
+
+For cold-start timing, clear the process before each sample and record `TotalTime` / `WaitTime` from `am start -W`. Do not clear app data between every run unless separately testing first-run behavior. `dumpsys alarm` can help inspect registered alarms; exact internal output varies by Android build.
+
+## Sign-off log
+
+- Device model / build fingerprint:
+- HiOS build:
+- App version / APK SHA-256:
+- Test start date:
+- Test end date:
+- Consecutive days completed:
+- Critical reminders scheduled / received / missed:
+- Median / max reminder delay:
+- Median / max cold start:
+- PSS min / median / max:
+- Fallback matrix completed by:
+- Final status: **NOT RUN**
+</file>
+
+<file path="web/app/globals.css">
+:root {
+  color-scheme: light;
+  --md-primary: #465d91;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #d9e2ff;
+  --md-on-primary-container: #001944;
+  --md-secondary: #586071;
+  --md-tertiary: #705a78;
+  --md-surface: #f5f6fc;
+  --md-surface-low: #eef0f8;
+  --md-surface-container: #e8eaf3;
+  --md-surface-high: #e2e5ef;
+  --md-on-surface: #191b22;
+  --md-on-surface-variant: #444650;
+  --md-outline: #747783;
+  --md-outline-variant: #c4c6d2;
+  --ink-deep: #10131b;
+  --font-body: 'DM Sans', sans-serif;
+  --font-display: 'Bebas Neue', sans-serif;
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2rem;
+  --space-5: 3rem;
+  --space-6: 4rem;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  color: var(--md-on-surface);
+  background: var(--md-surface);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; }
+.shell { width: min(1200px, calc(100% - 48px)); margin-inline: auto; }
+.site-nav { display: flex; align-items: center; justify-content: space-between; min-height: 88px; gap: 24px; }
+.wordmark { font-family: var(--font-display); font-size: 2rem; letter-spacing: .07em; line-height: 1; color: var(--ink-deep); }
+.wordmark span { color: var(--md-primary); margin-left: 2px; }
+.site-nav__links { display: flex; gap: 34px; color: var(--md-on-surface-variant); font-size: .9rem; }
+.site-nav__links a, .site-footer a { transition: color .2s ease; }
+.site-nav__links a:hover, .site-footer a:hover { color: var(--md-primary); }
+.nav-cta { border: 1px solid var(--md-outline-variant); border-radius: 999px; padding: 10px 18px; font-size: .9rem; font-weight: 700; background: var(--md-surface); }
+.nav-cta span { padding-left: 8px; color: var(--md-primary); }
+.hero { display: grid; grid-template-columns: 1.06fr .94fr; align-items: center; min-height: 690px; padding-block: 52px 76px; gap: 28px; }
+.hero-copy { position: relative; z-index: 1; }
+.eyebrow { display: inline-flex; align-items: center; gap: 10px; color: var(--md-secondary); font-size: .72rem; font-weight: 800; letter-spacing: .15em; }
+.eyebrow-line { width: 30px; height: 2px; background: var(--md-primary); }
+h1, h2, h3, p { margin-top: 0; }
+.hero h1 { margin: 22px 0 22px; color: var(--ink-deep); font-family: var(--font-display); font-size: clamp(5.5rem, 11vw, 10.25rem); font-weight: 400; letter-spacing: -.01em; line-height: .79; }
+.hero h1 span, .section-heading h2 span, .download-copy h2 span { color: var(--md-primary); }
+.hero-lede { max-width: 510px; color: var(--md-on-surface-variant); font-size: 1.08rem; line-height: 1.7; }
+.hero-actions { display: flex; align-items: center; gap: 14px; margin-top: 28px; flex-wrap: wrap; }
+.button { display: inline-flex; min-height: 52px; align-items: center; justify-content: center; gap: 18px; padding: 0 22px; border: 1px solid transparent; border-radius: 999px; font-weight: 800; font-size: .9rem; transition: transform .2s ease, box-shadow .2s ease, background .2s ease; }
+.button:hover { transform: translateY(-2px); }
+.button--primary { color: var(--md-on-primary); background: var(--md-primary); box-shadow: 0 8px 18px rgba(35, 55, 94, .17); }
+.button--primary:hover { background: #344a7b; box-shadow: 0 12px 24px rgba(35, 55, 94, .23); }
+.button--secondary { color: var(--md-primary); border-color: var(--md-outline-variant); background: var(--md-primary-container); }
+.button--text { color: var(--md-on-surface); background: transparent; }
+.button--full { width: 100%; }
+.hero-specs { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 54px; color: var(--md-on-surface-variant); font-size: .65rem; font-weight: 800; letter-spacing: .1em; }
+.hero-specs b { color: var(--md-primary); padding-right: 5px; }
+.hero-visual { min-height: 570px; display: grid; place-items: center; position: relative; isolation: isolate; }
+.hero-visual::before { content: ''; position: absolute; width: min(480px, 90%); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #d9e2ff 0%, rgba(217,226,255,.52) 52%, rgba(245,246,252,0) 72%); z-index: -2; }
+.visual-orbit { position: absolute; border: 1px solid rgba(70,93,145,.25); border-radius: 50%; transform: rotate(-28deg); z-index: -1; }
+.orbit-one { width: 520px; height: 360px; }
+.orbit-two { width: 420px; height: 500px; transform: rotate(47deg); }
+.phone-frame { position: relative; width: 276px; min-height: 500px; padding: 13px; border: 8px solid #222632; border-radius: 40px; background: #10131b; box-shadow: 28px 34px 70px rgba(17, 23, 40, .26); transform: rotate(4deg); }
+.phone-frame::before { content: ''; position: absolute; width: 86px; height: 14px; top: 5px; left: calc(50% - 43px); border-radius: 0 0 10px 10px; background: #222632; }
+.phone-status { display: flex; justify-content: space-between; padding: 11px 11px 22px; color: #fff; font-size: .62rem; }
+.phone-content { min-height: 435px; padding: 20px 17px; border-radius: 26px; color: var(--md-on-surface); background: var(--md-surface); }
+.phone-kicker { color: var(--md-primary); font-size: .58rem; font-weight: 900; letter-spacing: .13em; }
+.phone-content h2 { margin: 12px 0 27px; font-family: var(--font-display); font-size: 2.9rem; line-height: .95; font-weight: 400; }
+.phone-task { display: flex; gap: 10px; align-items: center; padding: 13px 10px; border-radius: 15px; background: #e8eaf3; }
+.phone-task__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--md-primary); }
+.phone-task strong { display: block; font-size: .7rem; }
+.phone-task small { color: var(--md-on-surface-variant); font-size: .59rem; }
+.phone-check { margin-left: auto; color: var(--md-primary); font-size: 1.2rem; }
+.phone-progress { height: 5px; margin: 18px 5px 24px; border-radius: 8px; background: #d5d8e4; overflow: hidden; }
+.phone-progress span { display: block; width: 62%; height: 100%; background: var(--md-primary); }
+.phone-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; text-align: center; }
+.phone-actions span { padding: 8px 2px; border-radius: 9px; color: var(--md-primary); background: var(--md-primary-container); font-size: .48rem; font-weight: 900; }
+.phone-mic { margin-top: 50px; padding: 13px; border-radius: 999px; color: white; background: var(--md-primary); text-align: center; font-size: .56rem; font-weight: 800; letter-spacing: .08em; }
+.phone-mic span { margin-right: 7px; font-size: .75rem; }
+.floating-note { position: absolute; padding: 10px 14px; border: 1px solid var(--md-outline-variant); border-radius: 12px; background: rgba(255,255,255,.9); box-shadow: 0 10px 26px rgba(28,34,52,.08); color: var(--md-on-surface); font-size: .62rem; font-weight: 900; letter-spacing: .09em; }
+.note-top { top: 88px; right: -8px; }
+.note-top span { color: var(--md-primary); padding-right: 8px; }
+.note-bottom { bottom: 80px; left: -12px; }
+.note-bottom span { color: var(--md-primary); padding-left: 7px; }
+.manifesto { background: var(--md-primary-container); }
+.manifesto-inner { min-height: 220px; display: grid; grid-template-columns: 180px 1fr 70px; align-items: center; gap: 24px; }
+.manifesto .eyebrow { color: var(--md-on-primary-container); }
+.manifesto p { margin: 0; color: var(--md-on-primary-container); font-family: var(--font-display); font-size: clamp(2.4rem, 5vw, 4.3rem); line-height: .98; }
+.manifesto em { color: var(--md-primary); font-style: normal; }
+.manifesto-mark { justify-self: end; color: rgba(0,25,68,.2); font-family: var(--font-display); font-size: 5rem; }
+.section { padding-block: 120px; }
+.section-heading { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(230px, .9fr); align-items: end; column-gap: 80px; row-gap: 12px; margin-bottom: 50px; }
+.section-heading .eyebrow { grid-column: 1 / -1; }
+.section-heading h2, .download-copy h2 { margin: 6px 0 0; color: var(--ink-deep); font-family: var(--font-display); font-size: clamp(4rem, 7vw, 6.6rem); font-weight: 400; line-height: .84; }
+.section-heading p { max-width: 420px; margin: 0 0 3px; color: var(--md-on-surface-variant); }
+.loop-showcase { display: grid; grid-template-columns: .9fr 1.1fr; overflow: hidden; border: 1px solid var(--md-outline-variant); border-radius: 28px; background: var(--md-surface-low); }
+.loop-list { display: flex; flex-direction: column; padding: 20px; background: var(--md-surface-container); }
+.loop-step { display: grid; grid-template-columns: 46px 1fr 26px; align-items: center; min-height: 68px; padding: 0 15px; border: 0; border-bottom: 1px solid var(--md-outline-variant); color: var(--md-on-surface-variant); background: transparent; text-align: left; cursor: pointer; font-size: 1rem; font-weight: 700; transition: background .2s ease, color .2s ease; }
+.loop-step:last-child { border-bottom: 0; }
+.loop-step:hover { background: rgba(255,255,255,.55); }
+.loop-step.is-selected { border-radius: 13px; color: var(--md-on-primary-container); background: var(--md-primary-container); }
+.loop-step__number { color: var(--md-primary); font-size: .75rem; font-weight: 900; }
+.loop-step__arrow { justify-self: end; color: var(--md-primary); }
+.loop-detail { min-height: 395px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: clamp(28px, 6vw, 70px); }
+.loop-detail .eyebrow { margin-bottom: 26px; }
+.loop-detail h3 { margin: 0 0 15px; font-family: var(--font-display); font-size: 4.2rem; font-weight: 400; line-height: 1; }
+.loop-detail p { max-width: 460px; margin-bottom: 26px; color: var(--md-on-surface-variant); }
+.loop-result { display: flex; align-items: center; gap: 10px; padding: 12px 15px; border-radius: 12px; color: var(--md-on-primary-container); background: var(--md-primary-container); font-size: .85rem; font-weight: 700; }
+.result-mark { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; color: white; background: var(--md-primary); }
+.loop-progress { display: flex; gap: 6px; width: 100%; max-width: 180px; margin-top: 38px; }
+.loop-progress span { flex: 1; height: 4px; border-radius: 4px; background: var(--md-outline-variant); }
+.loop-progress span.is-filled { background: var(--md-primary); }
+.privacy-band { padding-block: 88px; color: white; background: var(--ink-deep); }
+.privacy-grid { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 80px; }
+.privacy-band .eyebrow { color: #b8c5eb; }
+.privacy-band h2 { margin: 20px 0 0; font-family: var(--font-display); font-size: clamp(4rem, 7vw, 6rem); font-weight: 400; line-height: .86; }
+.privacy-copy p { max-width: 550px; color: #c6cad5; line-height: 1.8; }
+.privacy-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+.privacy-tags span { padding: 7px 10px; border: 1px solid #434958; border-radius: 999px; color: #dce2f3; font-size: .62rem; font-weight: 800; letter-spacing: .08em; }
+.setup-section { padding-bottom: 110px; }
+.setup-list { border-top: 1px solid var(--md-outline-variant); }
+.setup-row { display: grid; grid-template-columns: 70px minmax(190px, .65fr) 1fr; align-items: start; gap: 28px; padding: 27px 10px; border-bottom: 1px solid var(--md-outline-variant); }
+.setup-number { padding-top: 4px; color: var(--md-primary); font-size: .75rem; font-weight: 900; }
+.setup-row h3 { margin: 0; font-size: 1.07rem; }
+.setup-row p { max-width: 650px; margin: 0; color: var(--md-on-surface-variant); font-size: .94rem; line-height: 1.75; }
+.setup-warning { margin: 24px 0 0; padding: 16px 20px; border-left: 3px solid var(--md-primary); color: var(--md-on-surface-variant); background: var(--md-surface-container); font-size: .9rem; }
+.download-section { padding-block: 100px; background: var(--md-primary-container); }
+.download-grid { display: grid; grid-template-columns: 1fr minmax(320px, 430px); align-items: center; gap: 80px; }
+.download-copy h2 { margin-block: 18px; }
+.download-copy p { max-width: 500px; color: var(--md-on-primary-container); }
+.download-copy .device-note { margin-top: 24px; font-size: .82rem; font-weight: 700; }
+.download-panel { padding: 32px; border: 1px solid rgba(0,25,68,.12); border-radius: 26px; background: var(--md-surface); box-shadow: 0 18px 40px rgba(0,25,68,.1); }
+.download-panel__topline { display: flex; align-items: center; gap: 9px; color: var(--md-secondary); font-size: .65rem; font-weight: 900; letter-spacing: .15em; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: #2c805d; box-shadow: 0 0 0 4px rgba(44,128,93,.12); }
+.download-panel h2 { margin: 18px 0; font-family: var(--font-display); font-size: 3.7rem; font-weight: 400; line-height: 1; }
+.release-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 22px 0; }
+.release-facts div { padding: 13px; border-radius: 12px; background: var(--md-surface-container); }
+.release-facts span { display: block; color: var(--md-on-surface-variant); font-size: .59rem; font-weight: 900; letter-spacing: .12em; }
+.release-facts strong { display: block; margin-top: 5px; color: var(--md-on-surface); font-size: 1.12rem; }
+.download-meta { margin: 14px 0 0; color: var(--md-on-surface-variant); font-size: .82rem; }
+.text-link { display: inline-block; margin-top: 9px; color: var(--md-primary); font-size: .85rem; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.download-footnote { margin: 22px 0 0; color: var(--md-outline); text-align: center; font-size: .73rem; }
+.site-footer { min-height: 110px; display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.site-footer p { margin: 0; color: var(--md-on-surface-variant); font-size: .82rem; }
+.site-footer > a:last-child { color: var(--md-primary); font-size: .84rem; font-weight: 800; }
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr .85fr; min-height: auto; padding-block: 52px 70px; }
+  .hero h1 { font-size: clamp(5.4rem, 12vw, 8rem); }
+  .hero-visual { min-height: 500px; }
+  .phone-frame { transform: scale(.88) rotate(4deg); }
+  .floating-note { font-size: .55rem; }
+  .section-heading { column-gap: 35px; }
+  .download-grid { gap: 35px; }
+}
+@media (max-width: 680px) {
+  .shell { width: min(100% - 36px, 560px); }
+  .site-nav { min-height: 74px; }
+  .site-nav__links { display: none; }
+  .nav-cta { padding: 8px 14px; font-size: .8rem; }
+  .hero { grid-template-columns: 1fr; padding-top: 50px; }
+  .hero h1 { font-size: clamp(6rem, 23vw, 8rem); }
+  .hero-lede { font-size: 1rem; }
+  .hero-specs { gap: 12px 18px; margin-top: 38px; }
+  .hero-visual { min-height: 470px; margin-top: 6px; }
+  .phone-frame { transform: scale(.83) rotate(3deg); }
+  .orbit-one { width: 410px; height: 300px; }
+  .orbit-two { width: 340px; height: 410px; }
+  .note-top { top: 42px; right: 0; }
+  .note-bottom { bottom: 36px; left: 0; }
+  .manifesto-inner { grid-template-columns: 1fr 40px; min-height: 190px; gap: 10px; padding-block: 30px; }
+  .manifesto-inner .eyebrow { grid-column: 1 / -1; }
+  .manifesto p { font-size: 2.8rem; }
+  .manifesto-mark { font-size: 3.4rem; }
+  .section { padding-block: 78px; }
+  .section-heading { grid-template-columns: 1fr; gap: 17px; margin-bottom: 32px; }
+  .section-heading h2, .download-copy h2 { font-size: 5rem; }
+  .section-heading p { max-width: 520px; }
+  .loop-showcase { grid-template-columns: 1fr; }
+  .loop-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; padding: 10px; }
+  .loop-step { display: flex; min-height: 58px; flex-direction: column; justify-content: center; gap: 3px; padding: 6px 2px; border: 0; border-radius: 10px; font-size: .68rem; }
+  .loop-step__number { font-size: .58rem; }
+  .loop-step__arrow { display: none; }
+  .loop-detail { min-height: 315px; padding: 30px 25px; }
+  .loop-detail h3 { font-size: 3.5rem; }
+  .privacy-band { padding-block: 68px; }
+  .privacy-grid { grid-template-columns: 1fr; gap: 26px; }
+  .privacy-band h2 { font-size: 5rem; }
+  .setup-row { grid-template-columns: 34px 1fr; gap: 8px 15px; padding: 22px 4px; }
+  .setup-row h3 { font-size: 1rem; }
+  .setup-row p { grid-column: 2; font-size: .88rem; }
+  .download-section { padding-block: 75px; }
+  .download-grid { grid-template-columns: 1fr; gap: 28px; }
+  .download-panel { padding: 24px; }
+  .site-footer { min-height: 150px; flex-wrap: wrap; justify-content: space-between; padding-block: 26px; }
+  .site-footer p { order: 3; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+}
+</file>
+
+<file path="web/app/layout.tsx">
+import type { Metadata, Viewport } from 'next';
+import { Bebas_Neue, DM_Sans } from 'next/font/google';
+import './globals.css';
+const display = Bebas_Neue({ weight: '400', subsets: ['latin'], variable: '--font-display', display: 'swap' });
+const body = DM_Sans({ subsets: ['latin'], variable: '--font-body', display: 'swap' });
+export const metadata: Metadata = {
+  title: 'Cadence — Voice-First Daily Accountability',
+  description: 'A private, offline-first daily accountability companion. Plan your day, act on local reminders, and reflect without punitive streaks.',
+  applicationName: 'Cadence',
+  openGraph: {
+    title: 'Cadence — Make today count',
+    description: 'A calm, voice-first daily loop. Your tasks stay on your phone.',
+    type: 'website',
+  },
+};
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#f5f6fc' };
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="en">
+      <body className={`${display.variable} ${body.variable}`}>{children}</body>
+    </html>
+  );
+}
+</file>
+
+<file path="web/app/page.tsx">
+import { CoreLoop } from '@/components/CoreLoop';
+import { ReleaseDownload } from '@/components/ReleaseDownload';
+const setupSteps = [
+  {
+    number: '01',
+    title: 'Install the APK',
+    copy: 'Download the APK from the latest GitHub Release. Open it on your TECNO POP 7 and allow your browser or file manager to install unknown apps when Android asks.',
+  },
+  {
+    number: '02',
+    title: 'Allow notifications',
+    copy: 'Open Settings → Apps → Cadence → Notifications and allow notifications. Android 13 and newer also show a runtime permission prompt inside the app.',
+  },
+  {
+    number: '03',
+    title: 'Allow alarms & reminders',
+    copy: 'In Cadence, open Reminder & device setup → Open alarm access. Enable “Allow setting alarms and reminders” when the system offers it. Without this access, Cadence schedules an inexact fallback; delivery can be delayed.',
+  },
+  {
+    number: '04',
+    title: 'Review HiOS background limits',
+    copy: 'Open Battery settings from Cadence setup. On HiOS, inspect battery optimization, Auto-start / App launch, and DuraSpeed background controls. Allow Cadence to run in the background where those controls exist. HiOS labels and paths can differ by software build.',
+  },
+  {
+    number: '05',
+    title: 'Review Do Not Disturb',
+    copy: 'Optional: grant Notification Policy Access from Cadence setup so the app can detect DND and suppress speech. Cadence never changes your DND policy. Without this access, reminders fall back to silent notifications.',
+  },
+  {
+    number: '06',
+    title: 'Choose your voice mode',
+    copy: 'Tap Speak and grant microphone permission only when requested. Cadence uses Android’s on-device speech recognizer only when the device reports it is available. Missing offline speech models or a recognition error returns control to the text field.',
+  },
+];
+export default function HomePage() {
+  return (
+    <main>
+      <nav className="site-nav shell" aria-label="Main navigation">
+        <a className="wordmark" href="#top" aria-label="Cadence home">CADENCE<span>•</span></a>
+        <div className="site-nav__links">
+          <a href="#loop">The loop</a>
+          <a href="#device-setup">Device setup</a>
+          <a href="#download">Download</a>
+        </div>
+        <a className="nav-cta" href="#download">Get the APK <span aria-hidden="true">↓</span></a>
+      </nav>
+      <section className="hero shell" id="top">
+        <div className="hero-copy">
+          <div className="eyebrow"><span className="eyebrow-line" /> DAILY ACCOUNTABILITY, WITHOUT THE NOISE</div>
+          <h1>MAKE<br /><span>TODAY</span><br />COUNT.</h1>
+          <p className="hero-lede">A voice-first daily companion that keeps your plan, prompts, and progress on your phone. No account. No hosted database. No shame-based streaks.</p>
+          <div className="hero-actions">
+            <a className="button button--primary" href="#download">Get Cadence <span aria-hidden="true">↓</span></a>
+            <a className="button button--text" href="#loop">Explore the loop <span aria-hidden="true">↘</span></a>
+          </div>
+          <div className="hero-specs">
+            <span><b>01</b> OFFLINE-FIRST</span>
+            <span><b>02</b> YOUR DEVICE, YOUR DATA</span>
+            <span><b>03</b> FLEXIBLE BY DESIGN</span>
+          </div>
+        </div>
+        <div className="hero-visual" aria-label="Illustration of a daily task card">
+          <div className="visual-orbit orbit-one" />
+          <div className="visual-orbit orbit-two" />
+          <div className="phone-frame">
+            <div className="phone-status"><span>9:41</span><span>••• ▰</span></div>
+            <div className="phone-content">
+              <span className="phone-kicker">YOUR NEXT MOVE</span>
+              <h2>Make space<br />to focus.</h2>
+              <div className="phone-task">
+                <span className="phone-task__dot" />
+                <div><strong>Read 10 pages</strong><small>Today · 10:30 AM</small></div>
+                <span className="phone-check">✓</span>
+              </div>
+              <div className="phone-progress"><span /></div>
+              <div className="phone-actions"><span>START</span><span>DONE</span><span>SNOOZE</span></div>
+              <div className="phone-mic"><span>●</span> PRESS TO SPEAK</div>
+            </div>
+          </div>
+          <div className="floating-note note-top"><span>✓</span> LOCAL BY DEFAULT</div>
+          <div className="floating-note note-bottom">ONE STEP AT A TIME <span>↗</span></div>
+        </div>
+      </section>
+      <section className="manifesto">
+        <div className="shell manifesto-inner">
+          <span className="eyebrow">THE CADENCE PRINCIPLE</span>
+          <p>Consistency is built by <em>returning</em>, not by never falling behind.</p>
+          <span className="manifesto-mark">C.</span>
+        </div>
+      </section>
+      <section className="section shell" id="loop">
+        <div className="section-heading">
+          <span className="eyebrow">A SIMPLE SYSTEM / FIVE PARTS</span>
+          <h2>THE DAILY<br /><span>RHYTHM.</span></h2>
+          <p>One connected loop turns intention into action, then gives you a calm moment to review what happened.</p>
+        </div>
+        <CoreLoop />
+      </section>
+      <section className="privacy-band">
+        <div className="shell privacy-grid">
+          <div><span className="eyebrow">DESIGNED TO WORK OFFLINE</span><h2>YOUR DAY.<br />YOUR DEVICE.</h2></div>
+          <div className="privacy-copy">
+            <p>Tasks live in a local Room database. Briefings are generated deterministically on the phone. Reminders use Android AlarmManager. Cadence does not require an account, cloud sync, AI endpoint, or mobile data for its core loop.</p>
+            <div className="privacy-tags"><span>ROOM / SQLITE</span><span>LOCAL ALARMS</span><span>ON-DEVICE SPEECH WHEN AVAILABLE</span></div>
+          </div>
+        </div>
+      </section>
+      <section className="section shell setup-section" id="device-setup">
+        <div className="section-heading">
+          <span className="eyebrow">FIRST-RUN CHECKLIST / TECNO POP 7</span>
+          <h2>SET UP YOUR<br /><span>REMINDERS.</span></h2>
+          <p>These Android and HiOS settings help Cadence deliver prompts. The exact menu labels can vary by region and firmware version.</p>
+        </div>
+        <div className="setup-list">
+          {setupSteps.map((step) => (
+            <article className="setup-row" key={step.number}>
+              <span className="setup-number">{step.number}</span>
+              <h3>{step.title}</h3>
+              <p>{step.copy}</p>
+            </article>
+          ))}
+        </div>
+        <p className="setup-warning">Important: Android can delay inexact alarms, and HiOS may restrict background activity. A settings checklist is not proof of delivery. Complete the seven-day on-device verification before relying on Cadence for critical reminders.</p>
+      </section>
+      <section className="download-section">
+        <div className="shell download-grid">
+          <div className="download-copy">
+            <span className="eyebrow">NO SUBSCRIPTION / NO SIGN-UP</span>
+            <h2>START<br /><span>WITH TODAY.</span></h2>
+            <p>Install the Android app, schedule one meaningful task, and begin the loop. The download panel checks the project's latest GitHub Release for the APK and its exact file size.</p>
+            <p className="device-note">Target validation device: TECNO POP 7 · BF6 · Android 12 · HiOS V11.0.0</p>
+          </div>
+          <ReleaseDownload />
+        </div>
+      </section>
+      <footer className="site-footer shell">
+        <a className="wordmark" href="#top">CADENCE<span>•</span></a>
+        <p>Built for the next step, not a perfect streak.</p>
+        <a href="https://github.com/Kaye-Arnold/Cadence-Voice-First-Daily-Accountability" target="_blank" rel="noreferrer">Source on GitHub ↗</a>
+      </footer>
+    </main>
+  );
+}
+</file>
+
+<file path="web/components/CoreLoop.tsx">
+'use client';
+import { useState } from 'react';
+const stages = [
+  { number: '01', title: 'Plan', detail: 'Put one meaningful task on the day. Choose a time and keep the plan on your phone.', action: 'A task is saved locally.' },
+  { number: '02', title: 'Prompt', detail: 'Cadence schedules a reminder. Exact-alarm access improves precision; the fallback is intentionally described as inexact.', action: 'A local reminder is scheduled.' },
+  { number: '03', title: 'Act', detail: 'Start, complete, snooze for ten minutes, reschedule, or skip. Push-to-talk is optional.', action: 'You choose the next state.' },
+  { number: '04', title: 'Report', detail: 'Your task list reflects what happened without streak penalties, shame, or hidden scoring.', action: 'Room updates the task state.' },
+  { number: '05', title: 'Reflect', detail: 'A deterministic evening summary helps you notice progress and carry unfinished work forward.', action: 'A private daily review is ready.' },
+];
+export function CoreLoop() {
+  const [selected, setSelected] = useState(0);
+  const current = stages[selected];
+  return (
+    <div className="loop-showcase">
+      <div className="loop-list" role="tablist" aria-label="Cadence daily loop">
+        {stages.map((stage, index) => (
+          <button
+            className={`loop-step ${selected === index ? 'is-selected' : ''}`}
+            key={stage.number}
+            type="button"
+            role="tab"
+            aria-selected={selected === index}
+            aria-controls="loop-panel"
+            onClick={() => setSelected(index)}
+          >
+            <span className="loop-step__number">{stage.number}</span>
+            <span>{stage.title}</span>
+            <span className="loop-step__arrow" aria-hidden="true">↗</span>
+          </button>
+        ))}
+      </div>
+      <div className="loop-detail" id="loop-panel" role="tabpanel" aria-live="polite">
+        <span className="eyebrow">THE DAILY LOOP / {current.number}</span>
+        <h3>{current.title}</h3>
+        <p>{current.detail}</p>
+        <div className="loop-result"><span className="result-mark">✓</span>{current.action}</div>
+        <div className="loop-progress" aria-label={`Step ${selected + 1} of 5`}>
+          {stages.map((stage, index) => <span key={stage.number} className={index <= selected ? 'is-filled' : ''} />)}
+        </div>
+      </div>
+    </div>
+  );
+}
+</file>
+
+<file path="web/components/ReleaseDownload.tsx">
+'use client';
+import { useEffect, useState } from 'react';
+type ReleaseAsset = {
+  name: string;
+  size: number;
+  browser_download_url: string;
+};
+type ReleasePayload = {
+  tag_name: string;
+  html_url: string;
+  published_at: string;
+  assets: ReleaseAsset[];
+};
+const RELEASE_API =
+  'https://api.github.com/repos/Kaye-Arnold/Cadence-Voice-First-Daily-Accountability/releases/latest';
+const RELEASES_PAGE =
+  'https://github.com/Kaye-Arnold/Cadence-Voice-First-Daily-Accountability/releases';
+function formatSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return 'Size unavailable';
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+export function ReleaseDownload() {
+  const [release, setRelease] = useState<ReleasePayload | null>(null);
+  const [apk, setApk] = useState<ReleaseAsset | null>(null);
+  const [error, setError] = useState(false);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadLatest() {
+      try {
+        const response = await fetch(RELEASE_API, {
+          headers: { Accept: 'application/vnd.github+json' },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error(`GitHub responded ${response.status}`);
+        const data = (await response.json()) as ReleasePayload;
+        const androidAsset = data.assets?.find((asset) => asset.name.toLowerCase().endsWith('.apk'));
+        if (!androidAsset) throw new Error('Latest release does not contain an APK asset.');
+        setRelease(data);
+        setApk(androidAsset);
+      } catch (reason) {
+        if (reason instanceof Error && reason.name === 'AbortError') return;
+        setError(true);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
+    void loadLatest();
+    return () => controller.abort();
+  }, []);
+  return (
+    <section className="download-panel" id="download" aria-labelledby="download-title">
+      <div className="download-panel__topline">
+        <span className="status-dot" aria-hidden="true" />
+        <span>ANDROID RELEASE</span>
+      </div>
+      <h2 id="download-title">Get Cadence.</h2>
+      {loading ? (
+        <p className="download-meta" aria-live="polite">Checking the latest release…</p>
+      ) : release && apk ? (
+        <>
+          <div className="release-facts">
+            <div><span>VERSION</span><strong>{release.tag_name}</strong></div>
+            <div><span>APK SIZE</span><strong>{formatSize(apk.size)}</strong></div>
+          </div>
+          <a className="button button--primary button--full" href={apk.browser_download_url}>
+            Download APK <span aria-hidden="true">↓</span>
+          </a>
+          <p className="download-meta">Published {new Date(release.published_at).toLocaleDateString()}</p>
+          <a className="text-link" href={release.html_url} target="_blank" rel="noreferrer">View release notes</a>
+        </>
+      ) : (
+        <>
+          <p className="download-meta" role="status">
+            {error ? 'The latest APK could not be verified right now.' : 'No APK is attached to the latest release yet.'}
+          </p>
+          <a className="button button--secondary button--full" href={RELEASES_PAGE} target="_blank" rel="noreferrer">
+            Open GitHub releases <span aria-hidden="true">↗</span>
+          </a>
+        </>
+      )}
+      <p className="download-footnote">Free · Local data · No account required</p>
+    </section>
+  );
+}
+</file>
+
+<file path="web/eslint.config.mjs">
+import { FlatCompat } from '@eslint/eslintrc';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const compat = new FlatCompat({ baseDirectory: dirname(fileURLToPath(import.meta.url)) });
+export default [...compat.extends('next/core-web-vitals', 'next/typescript')];
+</file>
+
+<file path="web/next-env.d.ts">
+/// <reference types="next" />
+/// <reference types="next/image-types/global" />
+/// <reference path="./.next/types/routes.d.ts" />
+// NOTE: This file should not be edited
+// see https://nextjs.org/docs/app/api-reference/config/typescript for more information.
+</file>
+
+<file path="web/next.config.ts">
+import type { NextConfig } from 'next';
+const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  reactStrictMode: true,
+};
+export default nextConfig;
+</file>
+
+<file path="web/package.json">
+{
+  "name": "cadence-download-site",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "15.5.29",
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.1",
+    "@types/node": "^22.15.30",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.7",
+    "eslint": "^9.32.0",
+    "eslint-config-next": "15.5.29",
+    "typescript": "^5.9.2"
+  }
+}
+</file>
+
+<file path="web/README.md">
+# Cadence release and product site
+
+Next.js 15 App Router site for the Cadence Android application.
+
+## Commands
+
+```bash
+npm install
+npm run dev
+npm run lint
+npm run typecheck
+npm run build
+```
+
+For Vercel, import the monorepo and set the project Root Directory to `web`. No environment variables, database, or server-side API proxy are required. `ReleaseDownload` fetches the public GitHub Releases latest endpoint in the browser, picks the first `.apk` asset, and displays its exact byte size converted to MB plus the release tag. A safe Releases-page fallback is shown until an APK is attached.
+
+Fonts are fetched and self-hosted by `next/font` during the build; browser page views do not make a live Google Fonts request.
+</file>
+
+<file path="web/tsconfig.json">
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+    "paths": { "@/*": ["./*"] }
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}
+</file>
+
+<file path=".gitignore">
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+android/app/release-keystore.jks
+android/app/schemas/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+</file>
+
+<file path="README.md">
+# Cadence — Voice-First Daily Accountability
+
+Cadence is an offline-first Android daily accountability app with a Next.js 15 release/download site. It is designed around a forgiving daily loop: **Plan → Prompt → Act → Report → Reflect**. It does not use streak penalties, accounts, a hosted database, paid APIs, or remote AI.
+
+> **Build and device-validation status:** This repository has been assembled, but this execution environment did not have an Android SDK, Gradle installation, network access for dependency resolution, or access to the TECNO POP 7. The Android and Next.js builds and the seven-day hardware gate therefore remain **unverified** here. Do not describe this package as a device-certified production release until the documented gates pass.
+
+## Monorepo
+
+```text
+cadence-monorepo/
+├── android/                         # Kotlin 2.0, Compose Material 3, Room, AlarmManager
+│   ├── app/src/main/                # Manifest, database, domain, receivers, services, UI
+│   ├── app/src/test/                # State-machine and briefing unit tests
+│   ├── gradle/wrapper/              # Pinned Gradle distribution configuration
+│   └── gradlew                      # Small distribution bootstrap wrapper
+├── web/                             # Next.js 15 App Router marketing/download site
+├── .github/workflows/
+│   └── release-apk.yml              # Tests, lint, APK build, tag-based GitHub Release
+└── docs/
+    ├── DEVICE_VALIDATION.md         # Seven-day dogfooding gate and fallback evidence log
+    └── DESIGN_AND_ARCHITECTURE.md   # Tokens, state machine, offline and alarm decisions
+```
+
+## Android app
+
+### Requirements
+
+- JDK 17
+- Android SDK Platform 35 and Build Tools 35.0.0
+- Gradle 8.9 (the included `android/gradlew` / `android\gradlew.bat` download and cache this distribution on first run)
+- Android Studio with Kotlin 2.0.21 support is recommended
+
+### Build and test
+
+From the repository root:
+
+```bash
+cd android
+./gradlew testDebugUnitTest lintDebug
+./gradlew assembleDebug
+./gradlew assembleRelease
+```
+
+The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. The release APK is written to `android/app/build/outputs/apk/release/app-release.apk`.
+
+The app has **no `INTERNET` permission** in its manifest, and Android cloud backup/device-transfer backup are disabled for app data. Tasks and status are stored in Room/SQLite. Morning and evening copy is generated locally and deterministically. Speech recognition is attempted only through Android's on-device recognizer and only when the OS reports that recognizer is available. TTS selects a voice marked as not requiring a network connection. It also requires optional Android Notification Policy Access to inspect DND state; without that access, or when DND/silent mode is active, it falls back to the silent local notification channel. Cadence never changes the DND policy. Android speech/TTS engines and their downloadable language models are device-provided dependencies, so their offline availability must be checked on the target phone.
+
+### Task transitions
+
+The requested edges are enforced by `TaskStateMachine` and applied with a Room compare-and-set update (`WHERE id = ? AND status = ?`) to prevent stale UI actions from changing a newer state.
+
+| Current state | Allowed next state |
+|---|---|
+| `PENDING` | `IN_PROGRESS`, `SKIPPED`, `RESCHEDULED` |
+| `IN_PROGRESS` | `COMPLETED`, `SNOOZED` (+10 min), `SKIPPED` |
+| `COMPLETED` | `PENDING` (one tap: reopen tomorrow) |
+| `SKIPPED` | `PENDING` (one tap: reopen tomorrow) |
+| `SNOOZED` | `IN_PROGRESS`, `SKIPPED` |
+| `RESCHEDULED` | `IN_PROGRESS`, `SKIPPED` |
+
+The final two recovery rows are deliberate completion of an underspecified part of the supplied transition list: without an exit edge, a task entering `SNOOZED` or `RESCHEDULED` would become permanently stuck. No transition from either holding state directly to `COMPLETED` is allowed; the task must be started first. Reopening a completed/skipped task changes it to `PENDING` and moves it to tomorrow at the same device-local clock time.
+
+### Reminder precision and background behavior
+
+- `SCHEDULE_EXACT_ALARM` is declared and checked via `AlarmManager.canScheduleExactAlarms()` before every exact scheduling attempt.
+- When access is absent or revoked, Cadence calls `setAndAllowWhileIdle()` as an **inexact** fallback. Delivery may be delayed or batched; second-level precision is never promised.
+- The setup screen opens `Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM`, `Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`, and (optionally) `Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS` where supported.
+- The boot/time receiver re-registers active `PENDING`, `SNOOZED`, and `RESCHEDULED` alarms after boot, device time changes, timezone changes, and exact-alarm permission grants.
+- HiOS DuraSpeed and Auto-start are vendor-managed settings. The app can guide the user to Android battery settings but cannot reliably deep-link every HiOS firmware variant or override the manufacturer's policies.
+- Notifications require user permission on Android 13+. Users can also disable or downgrade the channel in system settings.
+
+## CI and GitHub Releases
+
+`.github/workflows/release-apk.yml` runs on pushes to `main`, semantic tags matching `v*.*.*`, and manual dispatch. It executes:
+
+```bash
+./gradlew testDebugUnitTest lintDebug assembleRelease
+```
+
+When all four signing secrets exist, the job decodes `KEYSTORE_BASE64` and passes the signing properties to Gradle. If any secret is missing, Gradle uses Android's standard debug signing configuration so the APK build can proceed. A debug-signed APK is suitable for testing/sideloading only; it cannot be treated as a stable production signing identity, and replacing it later with a different signing key prevents in-place upgrades. Configure and back up the release keystore before distributing a production line.
+
+A semantic tag publishes `cadence-android-latest.apk` as a GitHub Release asset. The download site reads the latest release directly from the GitHub Releases API and displays the tag and actual APK file size.
+
+## Website / Vercel
+
+The website lives in `/web` and is a Next.js 15 App Router project. It uses Material 3 semantic tonal roles for its surfaces and controls, Bebas Neue display typography and DM Sans body typography via `next/font`, responsive layouts, reduced-motion support, and a client-side GitHub Releases fetcher.
+
+Local commands:
+
+```bash
+cd web
+npm install
+npm run lint
+npm run typecheck
+npm run build
+npm run dev
+```
+
+Deploy to Vercel with **Root Directory = `web`**, Framework Preset = Next.js, and no database or environment variables required. The download panel is wired to:
+
+`https://api.github.com/repos/Kaye-Arnold/Cadence-Voice-First-Daily-Accountability/releases/latest`
+
+Before a release with an `.apk` asset exists, the site displays a safe link to the GitHub Releases page rather than inventing a download URL.
+
+## Design source review
+
+The required GitHub repositories were opened and their published README/skill guidance was inspected. The container's `git clone` command failed for all three because it could not resolve `github.com`; therefore the repositories were **not** locally cloned and no claim is made that local files were extracted. The inspected sources were [claude-frontend-skills](https://github.com/edkaydev/claude-frontend-skills), [material-design-3-ui-skill](https://github.com/edkaydev/material-design-3-ui-skill), and [mobile-app-ui-design](https://github.com/ceorkm/mobile-app-ui-design). The reviewed guidance was applied as design decisions: semantic Material 3 color roles, adaptive layouts and accessibility, purposeful containment instead of card-everything, distinctive display/body type pairing, restrained motion, a 4/8-point spacing rhythm, and thumb-reachable mobile actions. No source repository files are vendored in this project.
+
+## Definition of done
+
+A successful CI build and passing JVM tests are necessary but not sufficient. The TECNO POP 7 hardware gate in [`docs/DEVICE_VALIDATION.md`](docs/DEVICE_VALIDATION.md) must be completed for seven consecutive days, with zero missed critical reminders, before claiming device readiness. Memory/PSS and cold-start limits also require measurement on that exact 2 GB device; they cannot be inferred from source code or CI.
+</file>
+
+</files>

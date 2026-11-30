@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.Cadence" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#F8F9FF</item>
+        <item name="android:statusBarColor">#F8F9FF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">#465D91</item>
+    </style>
+</resources>
